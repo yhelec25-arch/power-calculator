@@ -1,0 +1,259 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>전력사용량 계산기 V2.1</title>
+<style>
+*{box-sizing:border-box}body{background:#f1f5fb;color:#172950;font:15px/1.6 "맑은 고딕",sans-serif;margin:auto;padding:4vw;max-width:1230px;word-break:keep-all}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:clamp(22px,4vw,30px);letter-spacing:-1px}h2{font-size:18px}small,p,#status{color:#586b84;font-size:13px}em{font:700 12px Arial;letter-spacing:2px;color:#2861dc}
+section,form{background:white;padding:24px;border-radius:19px;box-shadow:0 5px 20px #153a7109;margin-top:18px}
+main{display:grid;grid-template-columns:340px minmax(0,1fr);gap:18px;align-items:start}
+#summary{display:grid;grid-template-columns:repeat(3,1fr);background:linear-gradient(115deg,#152c59,#2056bd);color:white;gap:18px}
+#summary small{color:#d3e4ff}strong{display:block;font-size:clamp(19px,2.3vw,29px);overflow-wrap:anywhere}#summary div{padding-left:16px;border-left:2px solid #77adff}
+button,input{font:inherit;border-radius:10px;padding:10px 13px;border:1px solid #d9e2ef;color:inherit;background:white;min-width:0}
+button{cursor:pointer;font-size:14px;font-weight:bold}button:hover{background:#eff5ff}button:disabled{opacity:.5;cursor:default}.primary{background:#2563eb;color:white;border:none}.primary:hover{background:#174bc1}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 10px;margin:18px 0}label{font-size:13px;font-weight:bold}input{width:100%;font-size:16px;margin-top:4px}label:first-child{grid-column:span 2}
+#preview{padding:14px;background:#edf4ff;color:#174ba5;font-size:14px;border-radius:10px;margin-bottom:16px}
+form button{flex:1}article{border-top:1px solid #e5ecf4;margin-top:15px;padding-top:14px;overflow-wrap:anywhere}article button,.danger{padding:5px 9px;font-size:12px}.danger{color:#b33442}b{overflow-wrap:anywhere}
+.track{background:#edf2fa;border-radius:9px;height:11px;margin:6px 0 15px}.bar{height:100%;border-radius:9px;background:linear-gradient(90deg,#215ad1,#4f94ff)}
+#chart{margin-top:15px}footer{margin:20px 5px}#empty{padding:24px 0;text-align:center}
+@media(max-width:850px){main{display:block}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}section,form{padding:17px}#summary{grid-template-columns:1fr;gap:12px}#summary div{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px}#summary strong{font-size:18px}}
+
+.tools,#months,#bars{display:flex;gap:6px;flex-wrap:wrap}
+.tools{margin:14px 0}.tools button,select{font-size:13px;padding:8px 10px}
+select{background:white;color:inherit;border:1px solid #bfcce0;border-radius:8px}
+#months{display:grid;grid-template-columns:repeat(4,1fr);margin:10px 0 16px}
+#months label{text-align:center;grid-column:auto}#months input{width:auto;accent-color:#2563eb}
+#months label:has(:checked){background:#def0ff;color:#1555bb;border-radius:6px}
+#bars{flex-wrap:nowrap;margin:22px 0 10px;gap:3px}
+#bars button{flex:1;min-width:0;padding:0;border:0;background:transparent;color:inherit;font-size:12px}
+#bars i{display:block;background:#ccdcf9;border-radius:5px;margin:0 auto 6px;width:70%;min-height:2px}
+#bars .sel i{background:#2468eb}#bars .sel{color:#2872f4}
+#search{flex:1;width:100px}
+.dark,.dark body{background:#0d1729;color:#edf4ff;color-scheme:dark}
+.dark :is(form,section,input,select,button:not(.primary)){background:#192a42;color:#eef5ff;border-color:#425574}
+.dark :is(p,small,em,#status){color:#bbcee8}.dark #preview,.dark .track{background:#243e60;color:white}
+.dark #bars i{background:#496490}.dark #bars .sel i{background:#50afff}
+.dark #months label:has(:checked){background:#284b80;color:white}
+#bulk{width:115px}#status{margin:10px 0}#chart b{max-width:100%}
+@media(max-width:500px){input{font-size:16px}.tools button{flex:auto}#bars button{font-size:11px}#bars{gap:1px}}
+</style>
+<header><div><em>ENERGY / 2.1</em><h1>전력사용량 계산기</h1></div><button id="theme">◐ 테마 변경</button></header>
+<div class="tools"><button id="export" class="primary">엑셀 다운로드</button><button id="import">엑셀 업로드</button><button id="backup">JSON 백업</button><button id="restore">백업 복구</button></div>
+<input hidden type="file" id="file">
+<div id="status" role="status"></div>
+<div class="row"><label>조회 월 <select id="period"></select></label><small>합계와 그래프는 전체 설비 기준</small></div>
+<section id="summary"></section>
+<main><form id="entry"><h2 id="title">설비 추가</h2>
+<div class="grid">
+<label>설비명<input required maxlength="60" id="name" placeholder="예) 지하주차장 조명"></label>
+<label>대당 용량 (kW)<input id="power" type="number" min="0.000001" max="1000000" step="any" required placeholder="42"></label>
+<label>수량 (대)<input id="qty" type="number" min="1" max="1000000" required value="1"></label>
+<label>하루 사용시간 (h)<input id="hours" type="number" required min="0" max="24" step="any" placeholder="5"></label>
+<label>월 사용일수 (일)<input id="days" type="number" required min="0" max="31" value="30"></label>
+<label>단가 (원/kWh)<input id="price" type="number" min="0" max="1000000" step="any" required value="150"></label>
+<label>부하율 (%)<input id="load" type="number" required min="0" max="100" step="any" value="100"></label>
+<label>가동률 (%)<input id="run" type="number" required min="0" max="100" step="any" value="100"></label></div>
+<p>부하율은 용량 대비 평균 소비전력, 가동률은 입력 시간 중 실제 운전 비율입니다.</p>
+<div class="row"><b id="monthsCount">사용 월</b><button id="all" type="button">전체 선택</button></div><div id="months"></div>
+<div id="preview" aria-live="polite"></div><div class="row"><button type="reset">입력 초기화</button><button class="primary" id="add">＋ 설비 등록</button></div></form>
+<div><section><div class="row"><h2>월별 전력사용량</h2><small>막대를 눌러 월 선택 · kWh</small></div><div id="bars"></div><b id="detail"></b></section>
+<section><div class="row"><h2 id="chartLabel"></h2><select id="metric" aria-label="비중 기준"><option>사용량 비중</option><option>요금 비중</option></select></div><div id="chart"></div></section>
+<section><div class="row"><h2 id="count"></h2><button id="clear" class="danger">전체 삭제</button></div><div class="row"><input type="search" id="search" placeholder="설비명 검색"><select id="sort" aria-label="정렬"><option>등록순</option><option>이름순</option><option>월 사용량순</option><option>월 요금순</option><option>연 요금순</option></select></div>
+<div class="row"><label>원/kWh <input id="bulk" type="number" min="0" max="1000000" step="any" required placeholder="새 단가"></label><button id="apply">전체 단가 변경</button></div><div id="list"></div></section></div></main>
+<footer><p>선택한 각 달에 같은 사용일수를 적용합니다. 달력 일수와 무관한 추정치로 기본요금과 세금은 제외합니다. 일간 값은 조회 월의 운전일 기준입니다.</p>
+<p>브라우저 및 파일 경로에 따라 저장 공간이 다릅니다. 이동 전 JSON 백업을 권장합니다. 엑셀은 이 계산기의 V2·V2.1 다운로드 양식만 지원합니다. 사용 월은 쉼표로 구분합니다.</p></footer><script>
+const $=id=>document.getElementById(id), form=$('entry'), key='facility-energy-v21', fields=['name','power','qty','hours','days','price','load','run']
+const fmt=(n,d=3)=>n.toLocaleString('ko-KR',{maximumFractionDigits:d}),won=n=>fmt(n,0)+'원'
+let rows=[],edit=-1
+// 사용량 계산: 대당 용량 × 수량 × 운전 시간
+
+const months=Array.from({length:12},(_,i)=>i+1)
+$('period').innerHTML=months.map(i=>'<option value="'+i+'">'+i+'월</option>').join('')
+$('period').value=new Date().getMonth()+1
+$('months').innerHTML=months.map(i=>'<label><input type="checkbox" checked value="'+i+'">'+i+'월</label>').join('')
+const checks=[...$('months').querySelectorAll('input')]
+$('all').onclick=()=>{let on=!checks.every(x=>x.checked);checks.forEach(x=>x.checked=on);preview()}
+function calculate(a,p=+$('period').value){
+ let rate=a.power*a.qty*a.hours*a.load*a.run/10000
+ let month=rate*a.days,year=month*a.months.length,on=a.months.includes(p)
+ return [on&&a.days?rate:0,on?month:0,on?month*a.price:0,year,year*a.price]
+}
+function read(){return {...Object.fromEntries(fields.map(k=>[k,k==='name'?$(k).value.trim():$(k).valueAsNumber])),months:checks.filter(x=>x.checked).map(x=>+x.value)}}
+function preview(){
+ let a=read()
+ $('monthsCount').textContent='사용 월 · '+a.months.length+'개월'
+ $('all').textContent=a.months.length===12?'전체 해제':'전체 선택'
+ checks[0].setCustomValidity(a.months.length?'':'한 달 이상 선택하세요.')
+
+ $('name').setCustomValidity(a.name?'':'설비명을 입력하세요.')
+ $('price').setCustomValidity(calculate(a)[4]>Number.MAX_SAFE_INTEGER?'연간 금액이 너무 큽니다. 입력값을 확인하세요.':'')
+ let valid=a.months.length&&fields.every(k=>$(k).validity.valid)
+ let [d,m,c,y,t]=calculate(a)
+ $('preview').innerText=valid?$('period').value+'월 기준 · 일간 '+fmt(d)+' kWh\n월간 '+fmt(m)+' kWh · '+won(c)+'\n연간 '+fmt(y)+' kWh · '+won(t):'값을 입력하면 예상 사용량과 요금이 표시됩니다.'
+}
+form.oninput=preview
+form.onreset=()=>{edit=-1;$('title').textContent='설비 추가';$('add').textContent='＋ 설비 등록';setTimeout(preview)}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(rows));$('status').textContent='등록 목록을 이 브라우저에 저장했습니다.'}
+ catch{$('status').textContent='저장할 수 없습니다. 창을 닫기 전에 엑셀로 내려받으세요.'}
+ render()
+}
+form.onsubmit=e=>{e.preventDefault();if(edit<0)rows.push(read());else rows[edit]=read();form.reset();save()}
+$('clear').onclick=()=>{if(confirm('등록된 설비를 모두 삭제할까요?')){rows=[];form.reset();save()}}
+function render(){
+ let p=+$('period').value
+ let usage=months.map(i=>rows.reduce((v,a)=>v+calculate(a,i)[1],0))
+ $('bars').innerHTML=usage.map((v,j)=>'<button title="'+fmt(v)+' kWh" class="'+(j+1===p?'sel':'')+'" onclick="selectMonth('+(j+1)+')"><i style="height:'+v/(Math.max(...usage)||1)*100+'px"></i>'+(j+1)+'월</button>').join('')
+ $('detail').textContent=p+'월  '+fmt(usage[p-1])+' kWh'
+
+ let totals=rows.reduce((s,a)=>calculate(a,p).map((v,i)=>s[i]+v),[0,0,0,0,0])
+ let [d,m,c,y,t]=totals
+ $('summary').innerHTML=[['일간 사용량',fmt(d)+' kWh','총 '+fmt(rows.reduce((s,a)=>s+a.qty,0))+'대'],['월간 예상요금',won(c),fmt(m)+' kWh'],['연간 예상요금',won(t),fmt(y)+' kWh']].map(([l,v,q])=>'<div><small>'+l+'</small><strong>'+v+'</strong><small>'+q+'</small></div>').join('')
+ $('count').textContent='등록 설비 '+rows.length+'건'
+ $('clear').disabled=!rows.length
+ $('list').replaceChildren();$('chart').innerHTML=rows.length?'':'<p id="empty">첫 설비를 등록하면 사용량을 비교할 수 있습니다.</p>'
+let sort=$('sort').selectedIndex,q=$('search').value.trim().toLowerCase()
+ let filtered=rows.map((a,i)=>({a,i})).filter(x=>x.a.name.toLowerCase().includes(q))
+ if(sort)filtered.sort((x,z)=>sort===1?x.a.name.localeCompare(z.a.name,'ko'):calculate(z.a)[[0,0,1,2,4][sort]]-calculate(x.a)[[0,0,1,2,4][sort]])
+ if(q)$('count').textContent+=' · 검색 '+filtered.length+'건'
+ filtered.forEach(({a,i})=>{
+ let [day,month,cost,year,annual]=calculate(a)
+ let item=document.createElement('article')
+ item.innerHTML='<div class="row"><b></b><div><button>수정</button> <button class="danger">삭제</button></div></div><p>'+fmt(a.power,6)+' kW × '+a.qty+'대 · '+a.hours+'시간 × '+a.days+'일 · '+a.price+'원/kWh</p>일간 '+fmt(day)+' kWh<br>월간 '+fmt(month)+' kWh · '+won(cost)+'<br>연간 '+fmt(year)+' kWh · '+won(annual)
+ item.querySelector('p').textContent+=' · 부하 '+a.load+'% · 가동 '+a.run+'% · '+(a.months.length===12?'연중':a.months.join(', ')+'월');item.querySelector('b').textContent=a.name
+ item.querySelector('button').onclick=()=>{edit=i;checks.forEach(x=>x.checked=a.months.includes(+x.value));fields.forEach(k=>$(k).value=a[k]);$('title').textContent='설비 수정';$('add').textContent='수정 저장';preview();$('name').focus()}
+ item.querySelector('.danger').onclick=()=>{if(confirm(a.name+' 항목을 삭제할까요?')){rows.splice(i,1);if(edit===i)form.reset();else if(edit>i)edit--;save()}}
+ $('list').append(item)
+ })
+let fee=$('metric').selectedIndex,base=fee?c:m
+ $('chartLabel').textContent=p+'월 설비별 '+(fee?'요금':'사용량')
+ let data=rows.map(a=>[a.name,calculate(a)[fee?2:1]]).sort((a,b)=>b[1]-a[1])
+ for(let [name,v] of data){
+ let el=document.createElement('div')
+ el.innerHTML='<div class="row"><b></b><span>'+(fee?won(v):fmt(v)+' kWh')+' · '+fmt(base?v/base*100:0,1)+'%</span></div><div class="track"><div class="bar" style="width:'+(base?v/base*100:0)+'%"></div></div>'
+ el.querySelector('b').textContent=name;$('chart').append(el)
+ }
+ return totals
+}
+function selectMonth(i){$('period').value=i;render();preview()}
+$('period').onchange=()=>selectMonth(+$('period').value)
+$('search').oninput=$('sort').onchange=$('metric').onchange=render
+$('apply').onclick=()=>{
+ if(!$('bulk').reportValidity()||!rows.length)return
+ let price=$('bulk').valueAsNumber
+ if(rows.some(a=>calculate({...a,price})[4]>Number.MAX_SAFE_INTEGER))return alert('금액이 너무 큽니다.')
+ if(confirm('검색과 무관하게 전체 '+rows.length+'건을 '+price+'원/kWh로 변경할까요?')){
+ rows.forEach(a=>a.price=price);form.reset();$('price').defaultValue=price;$('price').value=price;save()}
+}
+$('theme').onclick=()=>{let dark=document.documentElement.classList.toggle('dark');try{localStorage.setItem(key+'theme',+dark)}catch{}}
+
+// 외부 라이브러리 없이 XLSX용 ZIP 만들기
+function zip(files){
+ let parts=[],central=[],offset=0,size=0
+ function bytes(...nums){return Uint8Array.from(nums.flatMap(n=>Array.isArray(n)?[n[0],n[0]>>8,n[0]>>16,n[0]>>24]:[n,n>>8]))}
+ for(let [path,xml] of Object.entries(files)){
+ let enc=new TextEncoder(),name=enc.encode(path),data=enc.encode(xml),crc=-1
+ for(let v of data){crc^=v;for(let j=0;j<8;j++)crc=(crc>>>1)^((crc&1)?0xedb88320:0)}
+ let common=[20,0,0,0,33,[~crc],[data.length],[data.length],name.length,0]
+ let h=bytes([0x04034b50],...common),q=bytes([0x02014b50],20,...common,0,0,0,[0],[offset])
+ parts.push(h,name,data);central.push(q,name);offset+=h.length+name.length+data.length;size+=q.length+name.length
+ }
+ let n=central.length/2
+ return new Blob([...parts,...central,bytes([0x06054b50],0,0,n,n,[size],[offset],0)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
+}
+$('export').onclick=()=>{
+ let cols='ABCDEFGHIJKLMNOP',last=rows.length+1,p=+$('period').value
+ let table=[['설비명','대당 kW','수량','시간/일','일/월','원/kWh','부하율(%)','가동률(%)','사용 월','조회 월','개월 수','일간 kWh','월간 kWh','월 요금(원)','연간 kWh','연 요금(원)'],...rows.map(a=>[...fields.map(k=>a[k]),a.months.join(','),p,a.months.length,...calculate(a)]),['합계','',rows.reduce((s,a)=>s+a.qty,0),'','','','','','','','',...render()]]
+ if(!rows.length)table.pop()
+ let xml=table.map((line,r)=>{
+ let n=r+1,fx=[`LEN(I${n})-LEN(SUBSTITUTE(I${n},",",""))+1`,`IF(AND(E${n}>0,ISNUMBER(SEARCH(","&amp;J${n}&amp;",",","&amp;SUBSTITUTE(I${n}," ","")&amp;","))),B${n}*C${n}*D${n}*G${n}*H${n}/10000,0)`,`L${n}*E${n}`,`M${n}*F${n}`,`B${n}*C${n}*D${n}*E${n}*G${n}*H${n}*K${n}/10000`,`O${n}*F${n}`]
+ return '<row r="'+n+'">'+line.map((v,i)=>{
+ let k=cols[i],cell='<c r="'+k+n+'"'
+ if(typeof v==='string')return cell+' t="inlineStr"><is><t>'+v.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')+'</t></is></c>'
+ let f=r===last?'SUM('+k+'2:'+k+last+')':fx[i-10]
+ return cell+'>'+(f?'<f>'+f+'</f>':'')+'<v>'+v+'</v></c>'
+ }).join('')+'</row>'
+ }).join('')
+ let root='http://schemas.openxmlformats.org/',office=root+'officeDocument/2006/relationships',main=root+'spreadsheetml/2006/main'
+ let rel=(type,path)=>'<Relationships xmlns="'+root+'package/2006/relationships"><Relationship Id="rId1" Type="'+office+'/'+type+'" Target="'+path+'"/></Relationships>'
+ let blob=zip({
+ '[Content_Types].xml':'<Types xmlns="'+root+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+ '_rels/.rels':rel('officeDocument','xl/workbook.xml'),
+ 'xl/workbook.xml':'<workbook xmlns="'+main+'" xmlns:r="'+office+'"><sheets><sheet name="전력사용량" sheetId="1" r:id="rId1"/></sheets></workbook>',
+ 'xl/_rels/workbook.xml.rels':rel('worksheet','worksheets/sheet1.xml'),
+ 'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+main+'"><cols><col min="1" max="1" width="32" customWidth="1"/><col min="2" max="16" width="17" customWidth="1"/></cols><sheetData>'+xml+'</sheetData></worksheet>'
+ })
+ let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='설비별_전력사용량.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+function validate(arr){
+ if(!Array.isArray(arr)||arr.length>5000)throw Error('목록 형식 오류 또는 5,000건 초과')
+ return arr.map((a,i)=>{
+ let fail=()=>{throw Error((i+1)+'번째 설비의 입력값 또는 사용 월을 확인하세요.')}
+ if(!a||typeof a.name!=='string'||!a.name.trim()||a.name.length>60||!Array.isArray(a.months)||!a.months.length||new Set(a.months).size!==a.months.length||a.months.some(v=>!months.includes(v)))fail()
+ for(let k of fields.slice(1))if(!Number.isFinite(a[k])||a[k]<+$(k).min||a[k]>+$(k).max||($(k).step!=='any'&&!Number.isInteger(a[k])))fail()
+ if(calculate(a)[4]>Number.MAX_SAFE_INTEGER)fail()
+ return a
+ })
+}
+async function unzip(buffer){
+ let view=new DataView(buffer),u=i=>view.getUint16(i,true),l=i=>view.getUint32(i,true),end=buffer.byteLength-22,out={},decoder=new TextDecoder()
+ while(end>=0&&l(end)!==0x06054b50)end--
+ if(end<0)throw Error('xlsx 파일을 확인하세요.')
+ let pos=l(end+16)
+ for(let i=0;i<u(end+10);i++){
+ let len=u(pos+28),name=decoder.decode(buffer.slice(pos+46,pos+46+len)),offset=l(pos+42),method=u(pos+10),size=l(pos+20)
+ if(name==='xl/worksheets/sheet1.xml'||name==='xl/sharedStrings.xml'){
+ if(l(pos+24)>16000000)throw Error('시트 크기가 너무 큽니다.')
+ let start=offset+30+u(offset+26)+u(offset+28),raw=buffer.slice(start,start+size)
+ if(method===8)raw=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()
+ out[name]=decoder.decode(raw)
+ }
+ pos+=46+len+u(pos+30)+u(pos+32)
+ }
+ return out
+}
+function parseTable(table){
+ let [h,...data]=table,old=h?.[6]==='일간 kWh'
+ if(h?.[0]!=='설비명'||h[1]!=='대당 kW'||h[5]!=='원/kWh'||(!old&&h[8]!=='사용 월'))throw Error('V2 또는 V2.1 다운로드 양식을 사용하세요.')
+ return data.filter(r=>r.some(v=>v!=='')&&!(r[0]==='합계'&&!r[1])).map(r=>{
+ let obj={load:100,run:100,months:old?months:String(r[8]).split(',').map(Number)}
+ fields.slice(0,old?6:8).forEach((k,i)=>obj[k]=i===0?r[i]:String(r[i]??'').trim()?Number(r[i]):NaN)
+ return obj
+ })
+}
+async function readExcel(buf){
+ let files=await unzip(buf),parse=s=>new DOMParser().parseFromString(s,'application/xml')
+ let tags=(el,t)=>Array.from(el.getElementsByTagNameNS('*',t))
+ let strings=tags(parse(files['xl/sharedStrings.xml']||'<sst/>'),'si').map(x=>x.textContent)
+ let table=tags(parse(files['xl/worksheets/sheet1.xml']),'row').map(row=>{
+ let r=[]
+ for(let cell of tags(row,'c')){
+ let col=cell.getAttribute('r').replace(/[0-9]/g,''),t=cell.getAttribute('t'),v=tags(cell,'v')[0]?.textContent||''
+ if(col.length===1)r[col.charCodeAt(0)-65]=t==='inlineStr'?cell.textContent:t==='s'?strings[+v]:v
+ }
+ return r
+ })
+ return parseTable(table)
+}
+$('backup').onclick=()=>{
+ let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(rows)],{type:'application/json'}));a.download='전력설비_'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+}
+for(let id of ['restore','import'])$(id).onclick=()=>{
+ let f=$('file');f.accept=id==='restore'?'.json':'.xlsx';f.value='';f.click()
+}
+$('file').onchange=async e=>{
+ let f=e.target.files[0];if(!f)return
+ try{
+ if(f.size>12000000)throw Error('12MB 이하 파일을 선택하세요.')
+ let next=validate(e.target.accept==='.json'?JSON.parse(await f.text()):await readExcel(await f.arrayBuffer()))
+ if(!next.length)throw Error('설비가 없습니다.')
+ if(confirm('현재 '+rows.length+'건을 파일의 '+next.length+'건으로 교체합니다. 기존 목록은 사라집니다. 진행할까요?')){
+ rows=next;form.reset();$('search').value='';save()}
+ }catch(err){alert('가져오기 실패 · '+err.message)}
+}
+try{
+ if(localStorage.getItem(key+'theme')==='1')document.documentElement.classList.add('dark')
+ rows=validate(JSON.parse(localStorage.getItem(key)||'[]'))
+ $('status').textContent='이 브라우저에 자동 저장 · 가져오기는 기존 목록을 교체합니다.'
+}catch{$('status').textContent='저장 목록을 불러오지 못했습니다. 백업 상태를 확인하세요.'}
+render();preview()
+</script></html>
